@@ -1,0 +1,40 @@
+# === Ambiente ===
+.env
+.env.local
+.env.*.local
+venv/
+.venv/
+env/
+ENV/
+
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.whl
+*.manifest
+*.spec
+
+# === IDE / Editor ===
+.vscode/settings.json
+.vscode/launch.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# === Projeto ===
+data/vectorstore/
+*.faiss
+*.pkl
+*.pickle
+logs/
+*.log
