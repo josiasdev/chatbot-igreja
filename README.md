@@ -205,40 +205,5 @@ streamlit run src/app.py
 
 ## 👥 Equipe
 
-### Francisco Josias da Silva Batista
-
-[Leia em Português](README.pt-BR.md)
-
-**Blockchain Developer & Protocol Engineer | Java & Spring Boot Backend Specialist**
-
-Sou estudante de Engenharia de Software na **Universidade Federal do Ceará (UFC Quixadá)** e **Desenvolvedor Residente Web 3.0 na iRede**. Baseado em Quixadá, Ceará, Brasil, especializado em engenharia de protocolos descentralizados, Smart Contracts de alta segurança e microsserviços backend escaláveis.
-
-Meu foco técnico principal está em **Solidity (EVM)**, **Rust & Soroban (Stellar Network)**, **Zero-Knowledge proofs (Noir)**, **Foundry**, **DeFi Primitives** e arquiteturas **Java 17/21 (Spring Boot)**.
-
-#### 🌐 Links
-
-- 🌐 **Portfólio:** [josias-batista-portfolio.vercel.app](https://josias-batista-portfolio.vercel.app/)
-- 💼 **LinkedIn:** [linkedin.com/in/josias-batista](https://www.linkedin.com/in/josias-batista/)
-- 📁 **GitHub:** [github.com/josiasdev](https://github.com/josiasdev)
-- ✉️ **Email:** [josiasmartins098@gmail.com](mailto:josiasmartins098@gmail.com)
-- 📍 **Localização:** Quixadá, Ceará, Brasil
-
-#### 🛠️ Tech Stack
-
-- **Web3 & Blockchain:** Solidity (EVM), Rust, Soroban (Stellar), Noir (ZK Proofs), Foundry, Hardhat, DeFi
-- **Backend:** Java 17/21, Spring Boot, Node.js, NestJS, TypeScript, Python (RAG / AI Agents), RabbitMQ
-- **Banco de Dados & DevOps:** PostgreSQL, MySQL, MongoDB, Docker, Git, GitHub Actions, Linux
-- **Metodologias:** Scrum, Kanban, Clean Architecture, DDD
-
-#### 🏆 Hackathons & Prêmios
-
-- 🥇 **PULSO Hackathon (Stellar 2026)** — Projeto COINCONUT
-- 🥈 **UNICEF Youth Challenge Blockchain 2026** — Projeto EloCiv
-- 🏅 **Hack Meridian 2025 (Stellar)** — Projeto SyloPay
-- 🥉 **HackaLedger XRPL 2024** — 3º Lugar Web 3
-
----
-
-### Samuel Santos
-
-[GitHub](https://github.com/Sammuelsantoos)
+- **Francisco Josias da Silva Batista** — [github.com/josiasdev](https://github.com/josiasdev)
+- **Samuel Santos** — [github.com/Sammuelsantoos](https://github.com/Sammuelsantoos)
