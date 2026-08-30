@@ -1,8 +1,11 @@
 """
 Chatbot RAG - Assembleia de Deus Templo Central
-Usa LangChain v1.x (LCEL) + FAISS + Ollama (local/gratuito) para responder
-perguntas sobre a declaração de fé e história da AD.
-100% gratuito — nenhuma API key necessária!
+Usa LangChain (LCEL) + FAISS para responder perguntas sobre a
+declaração de fé e história da AD.
+
+Suporta dois modos:
+  - Ollama (local/gratuito): sem API key, 100% local
+  - OpenAI (ChatGPT mini): precisa de OPENAI_API_KEY no .env
 """
 
 import os
@@ -15,7 +18,6 @@ from langchain_community.document_loaders import (
 )
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
-from langchain_ollama import OllamaEmbeddings, ChatOllama
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
@@ -32,10 +34,26 @@ DOCS_DIR = Path(__file__).parent.parent / "docs"
 VECTORSTORE_DIR = Path(__file__).parent.parent / "data" / "vectorstore"
 VECTORSTORE_DIR.mkdir(parents=True, exist_ok=True)
 
-# Modelo padrão — pode ser sobrescrito via env ou parâmetro
-DEFAULT_LLM_MODEL = os.getenv("OLLAMA_LLM_MODEL", "llama3.2:3b")
-DEFAULT_EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
+# ─── Detecção automática do provedor ───────────────────────────
+# Se OPENAI_API_KEY estiver definida, usa OpenAI; senão, usa Ollama
+USE_OPENAI = bool(os.getenv("OPENAI_API_KEY"))
+
+# ─── Ollama ───
+OLLAMA_LLM_MODEL = os.getenv("OLLAMA_LLM_MODEL", "llama3.2:3b")
+OLLAMA_EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+
+# ─── OpenAI ───
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+OPENAI_EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
+
+# ─── Gerais ───
+TEMPERATURE = float(os.getenv("TEMPERATURE", "0.2"))
+TOP_K = int(os.getenv("TOP_K", "5"))
+
+# Nome legível do provedor para exibição
+PROVIDER_NAME = "OpenAI" if USE_OPENAI else "Ollama"
 
 # Prompt do sistema
 SYSTEM_TEMPLATE = """Você é um assistente teológico da Assembleia de Deus Templo Central.
@@ -96,10 +114,19 @@ def split_documents(documents):
 
 # ─── Vectorstore ─────────────────────────────────────────────────────────────
 
-def get_embeddings(embed_model: str = DEFAULT_EMBED_MODEL):
-    """Retorna instância de embeddings Ollama."""
+def get_embeddings(embed_model: str = None):
+    """Retorna instância de embeddings conforme o provedor configurado."""
+    if USE_OPENAI:
+        from langchain_openai import OpenAIEmbeddings
+        model = embed_model or OPENAI_EMBED_MODEL
+        return OpenAIEmbeddings(
+            model=model,
+            api_key=OPENAI_API_KEY,
+        )
+    from langchain_ollama import OllamaEmbeddings
+    model = embed_model or OLLAMA_EMBED_MODEL
     return OllamaEmbeddings(
-        model=embed_model,
+        model=model,
         base_url=OLLAMA_BASE_URL,
     )
 
@@ -134,18 +161,33 @@ def format_docs(docs):
     return "\n\n".join(doc.page_content for doc in docs)
 
 
-def build_chain(vectorstore, llm_model: str = DEFAULT_LLM_MODEL):
+def build_chain(vectorstore, llm_model: str = None):
     """
     Monta a cadeia RAG usando LCEL (LangChain Expression Language).
+    Suporta Ollama (local) ou OpenAI (ChatGPT mini) conforme .env.
     Retorna um objeto chain com método invoke({question, chat_history}) e
     um retriever separado para capturar source_documents.
     """
-    llm = ChatOllama(
-        model=llm_model,
-        base_url=OLLAMA_BASE_URL,
-        temperature=0.3,
-        num_predict=1024,
-    )
+    if USE_OPENAI:
+        from langchain_openai import ChatOpenAI
+        model = llm_model or OPENAI_MODEL
+        llm = ChatOpenAI(
+            model=model,
+            temperature=TEMPERATURE,
+            api_key=OPENAI_API_KEY,
+            max_tokens=1024,
+        )
+        provider_label = "OpenAI"
+    else:
+        from langchain_ollama import ChatOllama
+        model = llm_model or OLLAMA_LLM_MODEL
+        llm = ChatOllama(
+            model=model,
+            base_url=OLLAMA_BASE_URL,
+            temperature=TEMPERATURE,
+            num_predict=1024,
+        )
+        provider_label = "Ollama"
 
     retriever = vectorstore.as_retriever(
         search_type="mmr",
@@ -243,7 +285,7 @@ def run_cli(chain):
     """Loop interativo no terminal."""
     print_logo_ascii()
     print("\n" + "="*60)
-    print("  🕊️  Assistente AD Templo Central  (Ollama local)")
+    print(f"  🕊️  Assistente AD Templo Central  ({PROVIDER_NAME})")
     print("  Digite 'sair' para encerrar | 'limpar' para resetar")
     print("="*60 + "\n")
 
@@ -292,11 +334,15 @@ def run_cli(chain):
 
 # ─── Entrypoint ───────────────────────────────────────────────────────────────
 
-def main(rebuild: bool = False, llm_model: str = DEFAULT_LLM_MODEL,
-         embed_model: str = DEFAULT_EMBED_MODEL):
-    print(f"\n🤖 LLM  : {llm_model}  (via Ollama local)")
-    print(f"🔢 Embed: {embed_model}  (via Ollama local)")
-    print(f"🌐 URL  : {OLLAMA_BASE_URL}\n")
+def main(rebuild: bool = False, llm_model: str = None,
+         embed_model: str = None):
+    llm = llm_model or (OPENAI_MODEL if USE_OPENAI else OLLAMA_LLM_MODEL)
+    emb = embed_model or (OPENAI_EMBED_MODEL if USE_OPENAI else OLLAMA_EMBED_MODEL)
+    print(f"\n🤖 LLM  : {llm}  (via {PROVIDER_NAME})")
+    print(f"🔢 Embed: {emb}  (via {PROVIDER_NAME})")
+    if not USE_OPENAI:
+        print(f"🌐 URL  : {OLLAMA_BASE_URL}")
+    print()
 
     embeddings = get_embeddings(embed_model)
 
@@ -324,7 +370,7 @@ def main(rebuild: bool = False, llm_model: str = DEFAULT_LLM_MODEL,
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Chatbot AD Templo Central (Ollama local)")
+    parser = argparse.ArgumentParser(description="Chatbot AD Templo Central")
     parser.add_argument(
         "--rebuild",
         action="store_true",
@@ -332,13 +378,13 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--llm",
-        default=DEFAULT_LLM_MODEL,
-        help=f"Modelo LLM Ollama (padrão: {DEFAULT_LLM_MODEL})",
+        default=None,
+        help=f"Modelo LLM (padrão: {OPENAI_MODEL if USE_OPENAI else OLLAMA_LLM_MODEL})",
     )
     parser.add_argument(
         "--embed",
-        default=DEFAULT_EMBED_MODEL,
-        help=f"Modelo de embeddings Ollama (padrão: {DEFAULT_EMBED_MODEL})",
+        default=None,
+        help=f"Modelo de embeddings (padrão: {OPENAI_EMBED_MODEL if USE_OPENAI else OLLAMA_EMBED_MODEL})",
     )
     args = parser.parse_args()
     main(rebuild=args.rebuild, llm_model=args.llm, embed_model=args.embed)

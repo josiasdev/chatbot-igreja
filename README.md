@@ -3,6 +3,10 @@
 Assistente inteligente com **RAG (Retrieval-Augmented Generation)** para responder perguntas
 sobre a doutrina, declaração de fé e história da Assembleia de Deus.
 
+**Suporta dois provedores:**
+- 🟢 **Ollama** (100% local, gratuito, sem API key)
+- 🔵 **OpenAI** (ChatGPT mini via API — basta configurar a chave no `.env`)
+
 ---
 
 ## 🗂️ Estrutura do Projeto
@@ -19,6 +23,7 @@ ad_chatbot/
 │   ├── chatbot.py           ← Lógica principal (CLI)
 │   └── app.py               ← Interface Web (Streamlit)
 ├── .env.example
+├── .gitignore
 ├── requirements.txt
 └── README.md
 ```
@@ -29,7 +34,8 @@ ad_chatbot/
 
 ### 1. Pré-requisitos
 - Python 3.10+
-- Conta na [OpenAI](https://platform.openai.com) com créditos
+- **Opção A (Ollama)**: [Ollama](https://ollama.com) instalado com modelos baixados
+- **Opção B (OpenAI)**: Conta na [OpenAI](https://platform.openai.com) com créditos
 
 ### 2. Clone e configure o ambiente
 
@@ -43,11 +49,13 @@ venv\Scripts\activate           # Windows
 pip install -r requirements.txt
 ```
 
-### 3. Configure a API Key
+### 3. Configure o provedor
 
 ```bash
 cp .env.example .env
-# Edite o .env e coloque sua OPENAI_API_KEY
+# Edite o .env escolhendo o provedor:
+#   Opção A — Ollama: descomente as variáveis OLLAMA_*
+#   Opção B — OpenAI: descomente OPENAI_API_KEY e configure sua chave
 ```
 
 ### 4. Adicione os documentos
@@ -86,7 +94,7 @@ python src/chatbot.py --rebuild
 Sua pergunta
      │
      ▼
-[Embedding da pergunta]
+[Embedding da pergunta]    ←── Ollama (nomic-embed-text) ou OpenAI (text-embedding-3-small)
      │
      ▼
 [Busca vetorial no FAISS]  ←── docs/ (PDF, TXT, DOCX)
@@ -95,16 +103,16 @@ Sua pergunta
 [Top 5 trechos relevantes]
      │
      ▼
-[GPT-4o-mini + contexto]
+[LLM + contexto]           ←── Ollama (llama3.2) ou OpenAI (gpt-4o-mini)
      │
      ▼
 Resposta embasada nos documentos
 ```
 
 1. **Ingestão**: PDFs/TXTs são carregados, divididos em chunks de ~1000 caracteres
-2. **Embeddings**: Cada chunk vira um vetor numérico (text-embedding-3-small)
+2. **Embeddings**: Cada chunk vira um vetor numérico (Ollama `nomic-embed-text` ou OpenAI `text-embedding-3-small`)
 3. **Indexação**: Vetores salvos no FAISS (busca ultra-rápida local, sem custo)
-4. **Consulta**: Sua pergunta é comparada com os chunks — os mais similares são enviados ao GPT
+4. **Consulta**: Sua pergunta é comparada com os chunks — os mais similares são enviados ao LLM
 5. **Resposta**: O modelo responde baseando-se apenas nos documentos + histórico da conversa
 
 ---
@@ -112,9 +120,13 @@ Resposta embasada nos documentos
 ## 🔧 Personalização
 
 ### Trocar o modelo LLM
-Em `src/chatbot.py`, linha do `ChatOpenAI`:
-```python
-llm = ChatOpenAI(model="gpt-4o", temperature=0.2)  # mais preciso
+Basta editar o `.env`:
+```env
+# Para OpenAI
+OPENAI_MODEL=gpt-4o          # mais preciso que o mini
+
+# Para Ollama
+OLLAMA_LLM_MODEL=llama3.1:8b # mais preciso que o 3.2:3b
 ```
 
 ### Ajustar o tamanho dos chunks
@@ -123,15 +135,6 @@ splitter = RecursiveCharacterTextSplitter(
     chunk_size=1500,   # maior = mais contexto por chunk
     chunk_overlap=300,
 )
-```
-
-### Usar Claude (Anthropic) como LLM
-```bash
-pip install langchain-anthropic
-```
-```python
-from langchain_anthropic import ChatAnthropic
-llm = ChatAnthropic(model="claude-3-5-haiku-20241022")
 ```
 
 ---
@@ -143,7 +146,7 @@ llm = ChatAnthropic(model="claude-3-5-haiku-20241022")
 | Indexar 200 pgs de PDF | text-embedding-3-small | ~$0.02 |
 | Por pergunta respondida | gpt-4o-mini | ~$0.001 |
 
----
+> 💡 **Usando Ollama?** Custo zero! Todas as operações são 100% locais e gratuitas.
 
 ## 🙏 Sugestões de documentos para indexar
 

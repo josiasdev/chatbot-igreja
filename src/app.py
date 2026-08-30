@@ -1,7 +1,8 @@
 """
 Interface Web com Streamlit — Chatbot AD Templo Central
 Execute: streamlit run src/app.py
-100% local via Ollama — nenhuma API key necessária!
+
+Suporta Ollama (local) ou OpenAI (ChatGPT mini) conforme .env.
 """
 
 import sys
@@ -23,9 +24,13 @@ from chatbot import (
     build_chain,
     get_embeddings,
     DOCS_DIR,
+    PROVIDER_NAME,
+    USE_OPENAI,
     OLLAMA_BASE_URL,
-    DEFAULT_LLM_MODEL,
-    DEFAULT_EMBED_MODEL,
+    OLLAMA_LLM_MODEL,
+    OLLAMA_EMBED_MODEL,
+    OPENAI_MODEL,
+    OPENAI_EMBED_MODEL,
 )
 
 # ─── Configuração da Página ───────────────────────────────────────────────────
@@ -71,24 +76,41 @@ with st.sidebar:
         st.title("🕊️")
     st.title("⚙️ Configurações")
 
-    st.markdown('<span class="ollama-badge">🟢 100% Local — Ollama</span>', unsafe_allow_html=True)
-    st.caption(f"Servidor: `{OLLAMA_BASE_URL}`")
+    if USE_OPENAI:
+        st.markdown('<span class="ollama-badge">🔵 OpenAI — ChatGPT mini</span>', unsafe_allow_html=True)
+        st.caption(f"Modelo: `{OPENAI_MODEL}`")
+    else:
+        st.markdown('<span class="ollama-badge">🟢 100% Local — Ollama</span>', unsafe_allow_html=True)
+        st.caption(f"Servidor: `{OLLAMA_BASE_URL}`")
 
     st.divider()
 
-    llm_model = st.selectbox(
-        "🤖 Modelo LLM",
-        ["llama3.2:3b", "llama3.1:8b", "mistral:7b", "gemma2:2b", "phi3:mini"],
-        index=0,
-        help="Certifique-se de ter baixado o modelo com: ollama pull <modelo>",
-    )
-
-    embed_model = st.selectbox(
-        "🔢 Modelo de Embeddings",
-        ["nomic-embed-text", "mxbai-embed-large", "all-minilm"],
-        index=0,
-        help="Modelo para geração de embeddings dos documentos",
-    )
+    if USE_OPENAI:
+        llm_model = st.selectbox(
+            "🤖 Modelo LLM",
+            ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
+            index=0,
+            help="Modelo OpenAI para responder perguntas",
+        )
+        embed_model = st.selectbox(
+            "🔢 Modelo de Embeddings",
+            ["text-embedding-3-small", "text-embedding-3-large"],
+            index=0,
+            help="Modelo OpenAI para geração de embeddings",
+        )
+    else:
+        llm_model = st.selectbox(
+            "🤖 Modelo LLM",
+            ["llama3.2:3b", "llama3.1:8b", "mistral:7b", "gemma2:2b", "phi3:mini"],
+            index=0,
+            help="Certifique-se de ter baixado o modelo com: ollama pull <modelo>",
+        )
+        embed_model = st.selectbox(
+            "🔢 Modelo de Embeddings",
+            ["nomic-embed-text", "mxbai-embed-large", "all-minilm"],
+            index=0,
+            help="Modelo para geração de embeddings dos documentos",
+        )
 
     st.divider()
     st.subheader("📂 Base de Conhecimento")
@@ -171,7 +193,7 @@ with col_title:
     st.caption("Pergunte sobre a declaração de fé, doutrina e história da Assembleia de Deus")
     st.markdown(
         f"<small>🤖 <b>{llm_model}</b> &nbsp;|&nbsp; 🔢 <b>{embed_model}</b> &nbsp;|&nbsp; "
-        f"🌐 Ollama local</small>",
+        f"🌐 {PROVIDER_NAME}</small>",
         unsafe_allow_html=True,
     )
 st.divider()
@@ -201,7 +223,10 @@ if needs_reinit:
         st.rerun()
 
 if st.session_state.chain is None:
-    st.error("❌ Não foi possível inicializar. Verifique se o Ollama está rodando: `ollama serve`")
+    if USE_OPENAI:
+        st.error("❌ Não foi possível inicializar. Verifique sua OPENAI_API_KEY no .env")
+    else:
+        st.error("❌ Não foi possível inicializar. Verifique se o Ollama está rodando: `ollama serve`")
     st.stop()
 
 
@@ -268,7 +293,5 @@ if question := st.chat_input("Faça sua pergunta sobre a AD..."):
                 })
 
             except Exception as e:
-                st.error(
-                    f"Erro ao processar pergunta: {e}\n\n"
-                    "💡 Verifique se o Ollama está rodando com: `ollama serve`"
-                )
+                error_hint = "💡 Verifique se o Ollama está rodando com: `ollama serve`" if not USE_OPENAI else "💡 Verifique sua OPENAI_API_KEY no .env"
+                st.error(f"Erro ao processar pergunta: {e}\n\n{error_hint}")
