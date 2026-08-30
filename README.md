@@ -3,9 +3,10 @@
 Assistente inteligente com **RAG (Retrieval-Augmented Generation)** para responder perguntas
 sobre a doutrina, declaração de fé e história da Assembleia de Deus.
 
-**Suporta dois provedores:**
+**Suporta três provedores (detecção automática):**
 - 🟢 **Ollama** (100% local, gratuito, sem API key)
-- 🔵 **OpenAI** (ChatGPT mini via API — basta configurar a chave no `.env`)
+- 🔵 **OpenAI** (ChatGPT mini via API)
+- 🟣 **OpenRouter** (modelos gratuitos via API — centenas de IAs sem custo!)
 
 ---
 
@@ -36,6 +37,7 @@ ad_chatbot/
 - Python 3.10+
 - **Opção A (Ollama)**: [Ollama](https://ollama.com) instalado com modelos baixados
 - **Opção B (OpenAI)**: Conta na [OpenAI](https://platform.openai.com) com créditos
+- **Opção C (OpenRouter)**: Conta gratuita em [OpenRouter](https://openrouter.ai) + [Ollama](https://ollama.com) instalado (para embeddings locais)
 
 ### 2. Clone e configure o ambiente
 
@@ -56,6 +58,9 @@ cp .env.example .env
 # Edite o .env escolhendo o provedor:
 #   Opção A — Ollama: descomente as variáveis OLLAMA_*
 #   Opção B — OpenAI: descomente OPENAI_API_KEY e configure sua chave
+#   Opção C — OpenRouter: descomente OPENROUTER_API_KEY (modelos gratuitos!)
+#
+# ⚡ Prioridade automática: OpenRouter > OpenAI > Ollama
 ```
 
 ### 4. Adicione os documentos
@@ -103,7 +108,7 @@ Sua pergunta
 [Top 5 trechos relevantes]
      │
      ▼
-[LLM + contexto]           ←── Ollama (llama3.2) ou OpenAI (gpt-4o-mini)
+[LLM + contexto]           ←── Ollama, OpenAI ou OpenRouter (gratuito!)
      │
      ▼
 Resposta embasada nos documentos
@@ -127,6 +132,9 @@ OPENAI_MODEL=gpt-4o          # mais preciso que o mini
 
 # Para Ollama
 OLLAMA_LLM_MODEL=llama3.1:8b # mais preciso que o 3.2:3b
+
+# Para OpenRouter (modelos gratuitos!)
+OPENROUTER_MODEL=meta-llama/llama-3.2-3b-instruct:free
 ```
 
 ### Ajustar o tamanho dos chunks
@@ -139,14 +147,51 @@ splitter = RecursiveCharacterTextSplitter(
 
 ---
 
-## 💰 Estimativa de Custo (OpenAI)
+## 🟣 OpenRouter — Modelos Gratuitos
 
-| Etapa | Modelo | Custo estimado |
+O [OpenRouter](https://openrouter.ai) é um gateway que unifica dezenas de APIs de IA.
+Com uma única chave, você acessa **centenas de modelos gratuitos**!
+
+### Modelos gratuitos recomendados
+
+| Modelo | ID no OpenRouter | Dica |
 |---|---|---|
-| Indexar 200 pgs de PDF | text-embedding-3-small | ~$0.02 |
-| Por pergunta respondida | gpt-4o-mini | ~$0.001 |
+| 🦙 **Llama 3.2 3B** | `meta-llama/llama-3.2-3b-instruct:free` | Padrão, rápido e leve |
+| 🧠 **Phi-3.5 Mini** | `microsoft/phi-3.5-mini-128k-instruct:free` | Ótimo para contexto longo |
+| ⚡ **Gemma 2 2B** | `google/gemma-2-2b-it:free` | Muito rápido |
+| 🎯 **Mistral 7B** | `mistralai/mistral-7b-instruct:free` | Mais preciso |
+| 🐬 **Dolphin 3.0 8B** | `cognitivecomputations/dolphin3.0-llama3.1-8b:free` | Melhor qualidade gratuita |
 
-> 💡 **Usando Ollama?** Custo zero! Todas as operações são 100% locais e gratuitas.
+> 🔍 Veja a lista completa em: [openrouter.ai/models?order=free](https://openrouter.ai/models?order=free)
+
+### Como usar OpenRouter
+
+```bash
+# 1. Crie sua chave gratuita em https://openrouter.ai/keys
+# 2. Edite o .env:
+OPENROUTER_API_KEY=sk-or-sua-chave-aqui
+OPENROUTER_MODEL=meta-llama/llama-3.2-3b-instruct:free
+
+# 3. Certifique-se de que o Ollama está rodando (para embeddings locais):
+ollama serve
+ollama pull nomic-embed-text
+
+# 4. Execute normalmente:
+streamlit run src/app.py
+```
+
+> 💡 **Embeddings gratuitos**: mesmo usando OpenRouter, os embeddings dos documentos
+> são gerados localmente pelo Ollama (modelo `nomic-embed-text`) — 100% gratuito!
+
+---
+
+## 💰 Estimativa de Custo
+
+| Provedor | Custo |
+|---|---|
+| 🟢 **Ollama** | **Zero** — 100% local e gratuito |
+| 🟣 **OpenRouter** | **Zero** — modelos gratuitos disponíveis |
+| 🔵 **OpenAI** | ~$0.001 por pergunta (gpt-4o-mini) |
 
 ## 🙏 Sugestões de documentos para indexar
 

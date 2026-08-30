@@ -2,7 +2,7 @@
 Interface Web com Streamlit — Chatbot AD Templo Central
 Execute: streamlit run src/app.py
 
-Suporta Ollama (local) ou OpenAI (ChatGPT mini) conforme .env.
+Suporta Ollama (local), OpenAI (ChatGPT mini) ou OpenRouter conforme .env.
 """
 
 import sys
@@ -25,12 +25,16 @@ from chatbot import (
     get_embeddings,
     DOCS_DIR,
     PROVIDER_NAME,
+    USE_OPENROUTER,
     USE_OPENAI,
     OLLAMA_BASE_URL,
     OLLAMA_LLM_MODEL,
     OLLAMA_EMBED_MODEL,
     OPENAI_MODEL,
     OPENAI_EMBED_MODEL,
+    OPENROUTER_MODEL,
+    OPENROUTER_EMBED_MODEL,
+    OPENROUTER_BASE_URL,
 )
 
 # ─── Configuração da Página ───────────────────────────────────────────────────
@@ -76,7 +80,10 @@ with st.sidebar:
         st.title("🕊️")
     st.title("⚙️ Configurações")
 
-    if USE_OPENAI:
+    if USE_OPENROUTER:
+        st.markdown('<span class="ollama-badge">🟣 OpenRouter — Modelos gratuitos</span>', unsafe_allow_html=True)
+        st.caption(f"API: `{OPENROUTER_BASE_URL}`")
+    elif USE_OPENAI:
         st.markdown('<span class="ollama-badge">🔵 OpenAI — ChatGPT mini</span>', unsafe_allow_html=True)
         st.caption(f"Modelo: `{OPENAI_MODEL}`")
     else:
@@ -85,7 +92,26 @@ with st.sidebar:
 
     st.divider()
 
-    if USE_OPENAI:
+    if USE_OPENROUTER:
+        llm_model = st.selectbox(
+            "🤖 Modelo LLM (OpenRouter)",
+            [
+                "meta-llama/llama-3.2-3b-instruct:free",
+                "microsoft/phi-3.5-mini-128k-instruct:free",
+                "google/gemma-2-2b-it:free",
+                "mistralai/mistral-7b-instruct:free",
+                "cognitivecomputations/dolphin3.0-llama3.1-8b:free",
+            ],
+            index=0,
+            help="Modelos gratuitos do OpenRouter. Veja mais em: openrouter.ai/models",
+        )
+        embed_model = st.selectbox(
+            "🔢 Modelo de Embeddings",
+            ["nomic-embed-text", "mxbai-embed-large", "all-minilm"],
+            index=0,
+            help="Embeddings via Ollama local (gratuito, mesmo com OpenRouter)",
+        )
+    elif USE_OPENAI:
         llm_model = st.selectbox(
             "🤖 Modelo LLM",
             ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
@@ -223,7 +249,9 @@ if needs_reinit:
         st.rerun()
 
 if st.session_state.chain is None:
-    if USE_OPENAI:
+    if USE_OPENROUTER:
+        st.error("❌ Não foi possível inicializar. Verifique sua OPENROUTER_API_KEY no .env e se o Ollama está rodando: `ollama serve`")
+    elif USE_OPENAI:
         st.error("❌ Não foi possível inicializar. Verifique sua OPENAI_API_KEY no .env")
     else:
         st.error("❌ Não foi possível inicializar. Verifique se o Ollama está rodando: `ollama serve`")
@@ -293,5 +321,10 @@ if question := st.chat_input("Faça sua pergunta sobre a AD..."):
                 })
 
             except Exception as e:
-                error_hint = "💡 Verifique se o Ollama está rodando com: `ollama serve`" if not USE_OPENAI else "💡 Verifique sua OPENAI_API_KEY no .env"
+                if USE_OPENROUTER:
+                    error_hint = "💡 Verifique sua OPENROUTER_API_KEY no .env e se o Ollama está rodando: `ollama serve`"
+                elif USE_OPENAI:
+                    error_hint = "💡 Verifique sua OPENAI_API_KEY no .env"
+                else:
+                    error_hint = "💡 Verifique se o Ollama está rodando com: `ollama serve`"
                 st.error(f"Erro ao processar pergunta: {e}\n\n{error_hint}")

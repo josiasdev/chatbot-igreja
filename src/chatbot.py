@@ -3,9 +3,10 @@ Chatbot RAG - Assembleia de Deus Templo Central
 Usa LangChain (LCEL) + FAISS para responder perguntas sobre a
 declaração de fé e história da AD.
 
-Suporta dois modos:
+Suporta três provedores:
   - Ollama (local/gratuito): sem API key, 100% local
   - OpenAI (ChatGPT mini): precisa de OPENAI_API_KEY no .env
+  - OpenRouter (modelos gratuitos): precisa de OPENROUTER_API_KEY no .env
 """
 
 import os
@@ -35,8 +36,9 @@ VECTORSTORE_DIR = Path(__file__).parent.parent / "data" / "vectorstore"
 VECTORSTORE_DIR.mkdir(parents=True, exist_ok=True)
 
 # ─── Detecção automática do provedor ───────────────────────────
-# Se OPENAI_API_KEY estiver definida, usa OpenAI; senão, usa Ollama
-USE_OPENAI = bool(os.getenv("OPENAI_API_KEY"))
+# Prioridade: OpenRouter > OpenAI > Ollama
+USE_OPENROUTER = bool(os.getenv("OPENROUTER_API_KEY"))
+USE_OPENAI = bool(os.getenv("OPENAI_API_KEY")) and not USE_OPENROUTER
 
 # ─── Ollama ───
 OLLAMA_LLM_MODEL = os.getenv("OLLAMA_LLM_MODEL", "llama3.2:3b")
@@ -48,12 +50,24 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 OPENAI_EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
 
+# ─── OpenRouter ───
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.2-3b-instruct:free")
+# OpenRouter não tem API de embeddings → usa Ollama local (gratuito)
+OPENROUTER_EMBED_MODEL = os.getenv("OPENROUTER_EMBED_MODEL", "nomic-embed-text")
+
 # ─── Gerais ───
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.2"))
 TOP_K = int(os.getenv("TOP_K", "5"))
 
 # Nome legível do provedor para exibição
-PROVIDER_NAME = "OpenAI" if USE_OPENAI else "Ollama"
+if USE_OPENROUTER:
+    PROVIDER_NAME = "OpenRouter"
+elif USE_OPENAI:
+    PROVIDER_NAME = "OpenAI"
+else:
+    PROVIDER_NAME = "Ollama"
 
 # Prompt do sistema
 SYSTEM_TEMPLATE = """Você é um assistente teológico da Assembleia de Deus Templo Central.
@@ -115,7 +129,8 @@ def split_documents(documents):
 # ─── Vectorstore ─────────────────────────────────────────────────────────────
 
 def get_embeddings(embed_model: str = None):
-    """Retorna instância de embeddings conforme o provedor configurado."""
+    """Retorna instância de embeddings conforme o provedor configurado.
+    OpenRouter não tem API de embeddings → usa Ollama local (gratuito)."""
     if USE_OPENAI:
         from langchain_openai import OpenAIEmbeddings
         model = embed_model or OPENAI_EMBED_MODEL
@@ -123,11 +138,13 @@ def get_embeddings(embed_model: str = None):
             model=model,
             api_key=OPENAI_API_KEY,
         )
+    # Ollama (local) — usado tanto no modo Ollama quanto no OpenRouter
     from langchain_ollama import OllamaEmbeddings
-    model = embed_model or OLLAMA_EMBED_MODEL
+    model = embed_model or (OPENROUTER_EMBED_MODEL if USE_OPENROUTER else OLLAMA_EMBED_MODEL)
+    base_url = OLLAMA_BASE_URL
     return OllamaEmbeddings(
         model=model,
-        base_url=OLLAMA_BASE_URL,
+        base_url=base_url,
     )
 
 
@@ -164,11 +181,26 @@ def format_docs(docs):
 def build_chain(vectorstore, llm_model: str = None):
     """
     Monta a cadeia RAG usando LCEL (LangChain Expression Language).
-    Suporta Ollama (local) ou OpenAI (ChatGPT mini) conforme .env.
+    Suporta Ollama (local), OpenAI (ChatGPT mini) ou OpenRouter conforme .env.
     Retorna um objeto chain com método invoke({question, chat_history}) e
     um retriever separado para capturar source_documents.
     """
-    if USE_OPENAI:
+    if USE_OPENROUTER:
+        from langchain_openai import ChatOpenAI
+        model = llm_model or OPENROUTER_MODEL
+        llm = ChatOpenAI(
+            model=model,
+            temperature=TEMPERATURE,
+            api_key=OPENROUTER_API_KEY,
+            base_url=OPENROUTER_BASE_URL,
+            max_tokens=1024,
+            default_headers={
+                "HTTP-Referer": "https://github.com/josiasdev/chatbot-igreja",
+                "X-Title": "Chatbot AD Templo Central",
+            },
+        )
+        provider_label = "OpenRouter"
+    elif USE_OPENAI:
         from langchain_openai import ChatOpenAI
         model = llm_model or OPENAI_MODEL
         llm = ChatOpenAI(
@@ -336,11 +368,18 @@ def run_cli(chain):
 
 def main(rebuild: bool = False, llm_model: str = None,
          embed_model: str = None):
-    llm = llm_model or (OPENAI_MODEL if USE_OPENAI else OLLAMA_LLM_MODEL)
-    emb = embed_model or (OPENAI_EMBED_MODEL if USE_OPENAI else OLLAMA_EMBED_MODEL)
+    if USE_OPENROUTER:
+        llm = llm_model or OPENROUTER_MODEL
+        emb = embed_model or OPENROUTER_EMBED_MODEL
+    elif USE_OPENAI:
+        llm = llm_model or OPENAI_MODEL
+        emb = embed_model or OPENAI_EMBED_MODEL
+    else:
+        llm = llm_model or OLLAMA_LLM_MODEL
+        emb = embed_model or OLLAMA_EMBED_MODEL
     print(f"\n🤖 LLM  : {llm}  (via {PROVIDER_NAME})")
-    print(f"🔢 Embed: {emb}  (via {PROVIDER_NAME})")
-    if not USE_OPENAI:
+    print(f"🔢 Embed: {emb}  (via {'Ollama local' if USE_OPENROUTER else PROVIDER_NAME})")
+    if not USE_OPENAI and not USE_OPENROUTER:
         print(f"🌐 URL  : {OLLAMA_BASE_URL}")
     print()
 
@@ -379,12 +418,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--llm",
         default=None,
-        help=f"Modelo LLM (padrão: {OPENAI_MODEL if USE_OPENAI else OLLAMA_LLM_MODEL})",
+        help=f"Modelo LLM (padrão: {OPENROUTER_MODEL if USE_OPENROUTER else OPENAI_MODEL if USE_OPENAI else OLLAMA_LLM_MODEL})",
     )
     parser.add_argument(
         "--embed",
         default=None,
-        help=f"Modelo de embeddings (padrão: {OPENAI_EMBED_MODEL if USE_OPENAI else OLLAMA_EMBED_MODEL})",
+        help=f"Modelo de embeddings (padrão: {OPENROUTER_EMBED_MODEL if USE_OPENROUTER else OPENAI_EMBED_MODEL if USE_OPENAI else OLLAMA_EMBED_MODEL})",
     )
     args = parser.parse_args()
     main(rebuild=args.rebuild, llm_model=args.llm, embed_model=args.embed)
