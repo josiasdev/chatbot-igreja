@@ -61,6 +61,22 @@ OPENROUTER_EMBED_MODEL = os.getenv("OPENROUTER_EMBED_MODEL", "nomic-embed-text")
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.2"))
 TOP_K = int(os.getenv("TOP_K", "5"))
 
+# ─── Categorias de Documentos (descoberta dinâmica) ───
+TOPICOS_DIR = DOCS_DIR / "topicos"
+
+def descobrir_categorias() -> dict:
+    """Descobre pastas em docs/topicos/ e mapeia para categoria_id -> nome_amigavel."""
+    categorias = {}
+    if TOPICOS_DIR.exists():
+        for pasta in sorted(TOPICOS_DIR.iterdir()):
+            if pasta.is_dir():
+                # Converte nome da pasta para título amigável
+                nome_amigavel = pasta.name.replace("-", " ").replace("_", " ").title()
+                categorias[pasta.name] = nome_amigavel
+    return categorias
+
+CATEGORIAS_DOCS = descobrir_categorias()
+
 # Nome legível do provedor para exibição
 if USE_OPENROUTER:
     PROVIDER_NAME = "OpenRouter"
@@ -87,29 +103,40 @@ Contexto dos documentos:
 
 # ─── Loader de Documentos ────────────────────────────────────────────────────
 
+
 def load_documents():
-    """Carrega todos os documentos da pasta /docs."""
+    """Carrega todos os documentos da pasta /docs organizados por categoria."""
     documents = []
     loaders = {
-        "**/*.pdf": PyPDFLoader,
-        "**/*.txt": TextLoader,
-        "**/*.docx": Docx2txtLoader,
+        "*.pdf": PyPDFLoader,
+        "*.txt": TextLoader,
+        "*.docx": Docx2txtLoader,
     }
 
-    for glob_pattern, LoaderClass in loaders.items():
-        loader = DirectoryLoader(
-            str(DOCS_DIR),
-            glob=glob_pattern,
-            loader_cls=LoaderClass,
-            show_progress=True,
-            use_multithreading=True,
-        )
-        try:
-            docs = loader.load()
-            documents.extend(docs)
-            print(f"  ✓ {len(docs)} arquivos carregados ({glob_pattern})")
-        except Exception as e:
-            print(f"  ⚠ Erro ao carregar {glob_pattern}: {e}")
+    # Carrega de cada categoria (pasta em docs/topicos/)
+    for categoria_id, nome_amigavel in CATEGORIAS_DOCS.items():
+        pasta_path = TOPICOS_DIR / categoria_id
+        if not pasta_path.exists():
+            continue
+
+        for glob_pattern, LoaderClass in loaders.items():
+            loader = DirectoryLoader(
+                str(pasta_path),
+                glob=glob_pattern,
+                loader_cls=LoaderClass,
+                show_progress=True,
+                use_multithreading=True,
+            )
+            try:
+                docs = loader.load()
+                # Injeta metadados de categoria
+                for doc in docs:
+                    doc.metadata["categoria"] = categoria_id
+                    doc.metadata["categoria_nome"] = nome_amigavel
+                documents.extend(docs)
+                print(f"  ✓ {len(docs)} arquivos ({categoria_id}/{glob_pattern})")
+            except Exception as e:
+                print(f"  ⚠ Erro ao carregar {categoria_id}/{glob_pattern}: {e}")
 
     return documents
 
@@ -178,7 +205,7 @@ def format_docs(docs):
     return "\n\n".join(doc.page_content for doc in docs)
 
 
-def build_chain(vectorstore, llm_model: str = None):
+def build_chain(vectorstore, llm_model: str = None, categoria_filtro: str = None):
     """
     Monta a cadeia RAG usando LCEL (LangChain Expression Language).
     Suporta Ollama (local), OpenAI (ChatGPT mini) ou OpenRouter conforme .env.
@@ -221,9 +248,13 @@ def build_chain(vectorstore, llm_model: str = None):
         )
         provider_label = "Ollama"
 
+    search_kwargs = {"k": TOP_K, "fetch_k": 10}
+    if categoria_filtro:
+        search_kwargs["filter"] = {"categoria": categoria_filtro}
+
     retriever = vectorstore.as_retriever(
         search_type="mmr",
-        search_kwargs={"k": 5, "fetch_k": 10},
+        search_kwargs=search_kwargs,
     )
 
     prompt = ChatPromptTemplate.from_messages([
@@ -244,10 +275,11 @@ def build_chain(vectorstore, llm_model: str = None):
 
     # Wrapper que armazena histórico e documentos recuperados
     class ChatChain:
-        def __init__(self):
+        def __init__(self, categoria_filtro: str = None):
             self.chat_history = []
             self._retriever = retriever
             self._chain = rag_chain
+            self.categoria_filtro = categoria_filtro
 
         def invoke(self, inputs: dict) -> dict:
             question = inputs["question"]
@@ -275,7 +307,7 @@ def build_chain(vectorstore, llm_model: str = None):
         def clear_memory(self):
             self.chat_history = []
 
-    return ChatChain()
+    return ChatChain(categoria_filtro=categoria_filtro)
 
 
 # ─── Interface CLI ────────────────────────────────────────────────────────────
@@ -402,7 +434,7 @@ def main(rebuild: bool = False, llm_model: str = None,
         vectorstore = build_vectorstore(chunks, embeddings)
 
     print("\n⚙️  Montando chain RAG...")
-    chain = build_chain(vectorstore, llm_model)
+    chain = build_chain(vectorstore, llm_model, categoria_filtro=None)
 
     run_cli(chain)
 

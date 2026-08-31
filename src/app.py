@@ -35,6 +35,7 @@ from chatbot import (
     OPENROUTER_MODEL,
     OPENROUTER_EMBED_MODEL,
     OPENROUTER_BASE_URL,
+    CATEGORIAS_DOCS,
 )
 
 # ─── Configuração da Página ───────────────────────────────────────────────────
@@ -154,6 +155,21 @@ with st.sidebar:
     rebuild = st.button("🔄 Reprocessar documentos", use_container_width=True)
 
     st.divider()
+    st.subheader("🔍 Filtro de Busca")
+
+    # Opções: "Todas" + categorias dinâmicas com nomes amigáveis
+    categoria_opcoes = {"Todas": None}
+    categoria_opcoes.update(CATEGORIAS_DOCS)
+
+    categoria_selecionada = st.selectbox(
+        "Buscar em:",
+        options=list(categoria_opcoes.keys()),
+        index=0,
+        help="Limita a busca a uma categoria de documentos",
+    )
+    categoria_filtro = categoria_opcoes[categoria_selecionada]
+
+    st.divider()
     if st.button("🗑️ Limpar conversa", use_container_width=True):
         st.session_state.messages = []
         if "chain" in st.session_state and st.session_state.chain is not None:
@@ -180,7 +196,7 @@ if "current_embed_model" not in st.session_state:
 
 # ─── Inicialização do Chain ───────────────────────────────────────────────────
 
-def initialize_chain(llm_model: str, embed_model: str, rebuild: bool = False):
+def initialize_chain(llm_model: str, embed_model: str, rebuild: bool = False, categoria_filtro: str = None):
     embeddings = get_embeddings(embed_model)
 
     # Se mudou o modelo de embeddings, força rebuild
@@ -204,7 +220,7 @@ def initialize_chain(llm_model: str, embed_model: str, rebuild: bool = False):
             status.update(label="✅ Base de conhecimento pronta!", state="complete")
 
     st.session_state.current_embed_model = embed_model
-    chain = build_chain(vs, llm_model)
+    chain = build_chain(vs, llm_model, categoria_filtro=categoria_filtro)
     return chain
 
 
@@ -222,6 +238,8 @@ with col_title:
         f"🌐 {PROVIDER_NAME}</small>",
         unsafe_allow_html=True,
     )
+    if categoria_filtro:
+        st.caption(f"🔍 Filtrando por: **{CATEGORIAS_DOCS.get(categoria_filtro, categoria_filtro)}**")
 st.divider()
 
 
@@ -239,12 +257,14 @@ needs_reinit = (
     st.session_state.chain is None
     or rebuild
     or st.session_state.current_embed_model != embed_model
+    or st.session_state.get("categoria_filtro") != categoria_filtro
 )
 
 if needs_reinit:
     with st.spinner(f"Carregando modelo `{llm_model}`..."):
-        st.session_state.chain = initialize_chain(llm_model, embed_model, rebuild=rebuild)
+        st.session_state.chain = initialize_chain(llm_model, embed_model, rebuild=rebuild, categoria_filtro=categoria_filtro)
     st.session_state.vectorstore_loaded = True
+    st.session_state.categoria_filtro = categoria_filtro
     if rebuild:
         st.rerun()
 
@@ -303,12 +323,15 @@ if question := st.chat_input("Faça sua pergunta sobre a AD..."):
                 for doc in source_docs:
                     src = doc.metadata.get("source", "")
                     page = doc.metadata.get("page", "")
+                    cat_nome = doc.metadata.get("categoria_nome", doc.metadata.get("categoria", ""))
                     key = f"{src}:{page}"
                     if key not in seen and src:
                         seen.add(key)
                         label = Path(src).name
                         if page != "":
                             label += f" (p.{page+1})"
+                        if cat_nome:
+                            label += f" [{cat_nome}]"
                         sources.append(label)
 
                 if sources:
